@@ -1,0 +1,20 @@
+name = "tasks-mcp"
+main = "src/index.ts"
+compatibility_date = "2024-11-27"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+# KV namespace for storing OAuth tokens
+[[kv_namespaces]]
+binding = "TOKENS"
+id = "YOUR_KV_NAMESPACE_ID"
+preview_id = "YOUR_PREVIEW_KV_NAMESPACE_ID"
+
+# Secrets (set via wrangler secret put):
+# - GOOGLE_CLIENT_ID
+# - GOOGLE_CLIENT_SECRET
+# - COOKIE_ENCRYPTION_KEY (32-byte hex string for encrypting session cookies)
+# - ALLOWED_EMAILS (comma-separated list of allowed Google account emails)
+# - API_TOKENS (comma-separated tokens or name:token pairs, e.g. "token1,client2:secret456")

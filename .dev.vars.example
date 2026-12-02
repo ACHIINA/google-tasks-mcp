@@ -1,0 +1,9 @@
+# Example local development secrets file
+# Copy this to .dev.vars and fill in your actual values
+# NEVER commit .dev.vars to git
+
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+COOKIE_ENCRYPTION_KEY=
+ALLOWED_EMAILS=
+API_TOKENS=

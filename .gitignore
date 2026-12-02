@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+dist/
+bundle/
+.env
+.dev.vars
+*.log
+.DS_Store
+wrangler.toml.local
+package-lock.json
