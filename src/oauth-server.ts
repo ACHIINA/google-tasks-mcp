@@ -2,9 +2,10 @@ import type { Env } from './types';
 
 export interface OAuthClient {
   client_id: string;
-  client_secret: string;
+  client_secret?: string;
   redirect_uris: string[];
   client_name?: string;
+  token_endpoint_auth_method?: string;
   created_at: number;
 }
 
@@ -30,9 +31,9 @@ export interface AuthorizationCode {
 export class OAuthServer {
   constructor(private env: Env, private baseUrl: string) {}
 
-  async getWellKnownResourceMetadata() {
+  async getWellKnownResourceMetadata(resource?: string) {
     return {
-      resource: this.baseUrl,
+      resource: resource || this.baseUrl,
       authorization_servers: [`${this.baseUrl}`],
     };
   }
@@ -46,7 +47,7 @@ export class OAuthServer {
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
-      token_endpoint_auth_methods_supported: ['client_secret_post', 'client_secret_basic'],
+      token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
       scopes_supported: ['tasks'],
       service_documentation: `${this.baseUrl}`,
     };
@@ -57,19 +58,39 @@ export class OAuthServer {
     client_name?: string;
     grant_types?: string[];
     response_types?: string[];
+    token_endpoint_auth_method?: string;
   }): Promise<OAuthClient> {
     if (!request.redirect_uris || request.redirect_uris.length === 0) {
       throw new Error('redirect_uris is required');
     }
 
+    // Validate redirect URIs: https or loopback http
+    for (const uri of request.redirect_uris) {
+      try {
+        const url = new URL(uri);
+        if (url.protocol === 'https:') {
+          continue;
+        }
+        if (url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]')) {
+          continue;
+        }
+        throw new Error(`Invalid redirect_uri: ${uri}. Must be https or loopback http (localhost/127.0.0.1)`);
+      } catch (e) {
+        throw new Error(`Invalid redirect_uri format: ${uri}`);
+      }
+    }
+
     const clientId = this.generateId('client');
-    const clientSecret = this.generateSecret();
+    const authMethod = request.token_endpoint_auth_method || 'client_secret_post';
+    const isPublicClient = authMethod === 'none';
+    const clientSecret = isPublicClient ? undefined : this.generateSecret();
 
     const client: OAuthClient = {
       client_id: clientId,
       client_secret: clientSecret,
       redirect_uris: request.redirect_uris,
       client_name: request.client_name,
+      token_endpoint_auth_method: authMethod,
       created_at: Date.now(),
     };
 
@@ -88,7 +109,30 @@ export class OAuthServer {
     const client = await this.getClient(clientId);
     if (!client) return false;
     
-    return client.redirect_uris.includes(redirectUri);
+    // Exact match for registered URIs
+    if (client.redirect_uris.includes(redirectUri)) {
+      return true;
+    }
+
+    // For loopback URIs, allow any port if the base is registered
+    try {
+      const redirectUrl = new URL(redirectUri);
+      if (redirectUrl.protocol === 'http:' && 
+          (redirectUrl.hostname === 'localhost' || redirectUrl.hostname === '127.0.0.1' || redirectUrl.hostname === '[::1]')) {
+        for (const registeredUri of client.redirect_uris) {
+          const registeredUrl = new URL(registeredUri);
+          if (registeredUrl.protocol === 'http:' &&
+              registeredUrl.hostname === redirectUrl.hostname &&
+              registeredUrl.pathname === redirectUrl.pathname) {
+            return true;
+          }
+        }
+      }
+    } catch (e) {
+      // Invalid URL, fall through to false
+    }
+    
+    return false;
   }
 
   async createAuthorizationCode(

@@ -42,8 +42,9 @@ export class MCPHTTPHandler {
           status: 401,
           headers: {
             'Content-Type': 'application/json',
-            'WWW-Authenticate': `Bearer realm="${this.baseUrl}", resource="${this.baseUrl}/.well-known/oauth-protected-resource"`,
+            'WWW-Authenticate': `Bearer resource_metadata="${this.baseUrl}/.well-known/oauth-protected-resource/mcp"`,
             'Access-Control-Allow-Origin': '*',
+            'Access-Control-Expose-Headers': 'WWW-Authenticate',
           },
         }
       );
@@ -59,8 +60,9 @@ export class MCPHTTPHandler {
           status: 401,
           headers: {
             'Content-Type': 'application/json',
-            'WWW-Authenticate': `Bearer realm="${this.baseUrl}", error="invalid_request"`,
+            'WWW-Authenticate': `Bearer resource_metadata="${this.baseUrl}/.well-known/oauth-protected-resource/mcp", error="invalid_request"`,
             'Access-Control-Allow-Origin': '*',
+            'Access-Control-Expose-Headers': 'WWW-Authenticate',
           },
         }
       );
@@ -80,8 +82,9 @@ export class MCPHTTPHandler {
           status: 401,
           headers: {
             'Content-Type': 'application/json',
-            'WWW-Authenticate': `Bearer realm="${this.baseUrl}", error="invalid_token"`,
+            'WWW-Authenticate': `Bearer resource_metadata="${this.baseUrl}/.well-known/oauth-protected-resource/mcp", error="invalid_token"`,
             'Access-Control-Allow-Origin': '*',
+            'Access-Control-Expose-Headers': 'WWW-Authenticate',
           },
         }
       );

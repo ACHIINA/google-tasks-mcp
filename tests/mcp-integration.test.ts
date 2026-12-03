@@ -70,7 +70,7 @@ describe('MCP Integration', () => {
       const response = await mcpHandler.handleRequest(request);
       expect(response.status).toBe(401);
       expect(response.headers.get('WWW-Authenticate')).toContain('Bearer');
-      expect(response.headers.get('WWW-Authenticate')).toContain('resource=');
+      expect(response.headers.get('WWW-Authenticate')).toContain('resource_metadata=');
     });
 
     it('should return 401 with invalid token', async () => {

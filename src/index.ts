@@ -20,6 +20,7 @@ export default {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
           'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Expose-Headers': 'WWW-Authenticate',
           'Access-Control-Max-Age': '86400',
         },
       });
@@ -34,7 +35,18 @@ export default {
       });
     }
 
-    if (url.pathname === '/.well-known/oauth-authorization-server') {
+    if (url.pathname === '/.well-known/oauth-protected-resource/mcp') {
+      return new Response(JSON.stringify(await oauthServer.getWellKnownResourceMetadata(`${baseUrl}/mcp`), null, 2), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    }
+
+    if (url.pathname === '/.well-known/oauth-authorization-server' ||
+        url.pathname === '/.well-known/oauth-authorization-server/mcp' ||
+        url.pathname === '/.well-known/openid-configuration') {
       return new Response(
         JSON.stringify(await oauthServer.getWellKnownAuthorizationServerMetadata(), null, 2),
         {
@@ -57,16 +69,21 @@ export default {
 
         const client = await oauthServer.registerClient(body);
 
+        const responseBody: any = {
+          client_id: client.client_id,
+          client_name: client.client_name,
+          redirect_uris: client.redirect_uris,
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: client.token_endpoint_auth_method || 'client_secret_post',
+        };
+
+        if (client.client_secret) {
+          responseBody.client_secret = client.client_secret;
+        }
+
         return new Response(
-          JSON.stringify({
-            client_id: client.client_id,
-            client_secret: client.client_secret,
-            client_name: client.client_name,
-            redirect_uris: client.redirect_uris,
-            grant_types: ['authorization_code', 'refresh_token'],
-            response_types: ['code'],
-            token_endpoint_auth_method: 'client_secret_post',
-          }),
+          JSON.stringify(responseBody),
           {
             status: 201,
             headers: {
@@ -225,11 +242,27 @@ export default {
           }
         }
 
-        if (!clientId || !clientSecret) {
+        if (!clientId) {
+          return new Response(
+            JSON.stringify({
+              error: 'invalid_request',
+              error_description: 'client_id is required',
+            }),
+            {
+              status: 400,
+              headers: {
+                'Content-Type': 'application/json',
+              },
+            }
+          );
+        }
+
+        const client = await oauthServer.getClient(clientId);
+        if (!client) {
           return new Response(
             JSON.stringify({
               error: 'invalid_client',
-              error_description: 'Client authentication required',
+              error_description: 'Unknown client',
             }),
             {
               status: 401,
@@ -241,18 +274,24 @@ export default {
           );
         }
 
-        const client = await oauthServer.getClient(clientId);
-        if (!client || client.client_secret !== clientSecret) {
-          return new Response(
-            JSON.stringify({
-              error: 'invalid_client',
-              error_description: 'Invalid client credentials',
-            }),
-            {
-              status: 401,
-              headers: { 'Content-Type': 'application/json' },
-            }
-          );
+        // Public clients (token_endpoint_auth_method = "none") don't need a secret
+        const isPublicClient = client.token_endpoint_auth_method === 'none';
+        if (!isPublicClient) {
+          if (!clientSecret || client.client_secret !== clientSecret) {
+            return new Response(
+              JSON.stringify({
+                error: 'invalid_client',
+                error_description: 'Invalid client credentials',
+              }),
+              {
+                status: 401,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'WWW-Authenticate': `Bearer realm="${baseUrl}", error="invalid_client"`,
+                },
+              }
+            );
+          }
         }
 
         if (grantType === 'authorization_code') {
